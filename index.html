@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
@@ -63,12 +64,13 @@
     </div>
 
     <p class="muted" style="font-size:12px;margin-top:-12px;margin-bottom:18px">提醒：這是免登入測試版。修改／刪除密碼只保護畫面按鈕，無法阻止繞過網頁直接改動資料庫；請勿存放敏感資料或當作正式金流帳本。</p>
+
     <div id="appPanel">
       <section class="card">
         <h2>目前結算</h2>
         <div class="summary">
-          <div class="metric">Red 幫 Yellow 付款總額<b id="totalA">NT$0</b></div>
-          <div class="metric">Yellow 幫 Red 付款總額<b id="totalB">NT$0</b></div>
+          <div class="metric">洪毛毛 幫 曾毛毛 付款總額<b id="totalA">NT$0</b></div>
+          <div class="metric">曾毛毛 幫 洪毛毛 付款總額<b id="totalB">NT$0</b></div>
         </div>
         <div id="balanceText" class="balance">目前互不欠款 🎉</div>
       </section>
@@ -78,9 +80,10 @@
         <form id="recordForm">
           <label>這筆是誰幫誰付？</label>
           <div class="switch" style="margin-top:9px">
-            <button type="button" class="choice active" data-direction="A_TO_B" aria-pressed="true">Red 幫 Yellow 付</button>
-            <button type="button" class="choice" data-direction="B_TO_A" aria-pressed="false">Yellow 幫 Red 付</button>
+            <button type="button" class="choice active" data-direction="A_TO_B" aria-pressed="true">洪毛毛 幫 曾毛毛 付</button>
+            <button type="button" class="choice" data-direction="B_TO_A" aria-pressed="false">曾毛毛 幫 洪毛毛 付</button>
           </div>
+
           <div class="two">
             <div class="field">
               <label for="amount">金額（新台幣）</label>
@@ -91,10 +94,12 @@
               <input id="date" type="date" required />
             </div>
           </div>
+
           <div class="field">
             <label for="note">備註（選填）</label>
             <textarea id="note" rows="2" maxlength="200" placeholder="例如 晚餐、飲料、車資"></textarea>
           </div>
+
           <div class="row" style="justify-content:flex-start">
             <button id="saveBtn" type="submit" class="button">儲存紀錄</button>
             <button id="cancelEditBtn" type="button" class="button secondary hidden">取消修改</button>
@@ -134,7 +139,6 @@
       onSnapshot, query, orderBy, serverTimestamp
     } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 
-    // ====== 請換成你在 Firebase 專案設定中取得的資料 ======
     const firebaseConfig = {
       apiKey: "AIzaSyDW8-kiYzcnwtvMUSi14gkhPliEhRtFzp4",
       authDomain: "shared-ledger-cd54f.firebaseapp.com",
@@ -143,18 +147,18 @@
       messagingSenderId: "473699643021",
       appId: "1:473699643021:web:0cf093c237ff3e284c7cc4"
     };
-    // 注意：這只是網頁介面密碼，不具伺服器端防護效果。
-    // 若 Firestore 規則開放寫入，知道專案設定的人可繞過網頁操作。
+
     const ACTION_PASSWORD = "20060721";
-    // ======================================================
 
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
     const entries = collection(db, "sharedLedgerEntries");
     const $ = id => document.getElementById(id);
+
     const formatMoney = n => "NT$" + Number(n).toLocaleString("zh-TW", {
       minimumFractionDigits: 0, maximumFractionDigits: 2
     });
+
     const today = () => {
       const d = new Date();
       d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
@@ -165,17 +169,20 @@
     let editingId = null;
     let records = [];
     let busy = false;
+
     $("date").value = today();
 
     function setStatus(target, message = "", error = false) {
       $(target).textContent = message;
       $(target).classList.toggle("error", error);
     }
+
     function errorMessage(err) {
       const code = err?.code || "";
       if (code === "permission-denied") return "Firebase 權限不足，請檢查 Firestore Rules 是否允許存取 sharedLedgerEntries。";
       return "操作失敗：" + (err?.message || "未知錯誤");
     }
+
     function setDirection(value) {
       direction = value;
       document.querySelectorAll(".choice").forEach(button => {
@@ -184,144 +191,270 @@
         button.setAttribute("aria-pressed", String(active));
       });
     }
+
     document.querySelectorAll(".choice").forEach(button => {
       button.addEventListener("click", () => setDirection(button.dataset.direction));
     });
 
-    // 密碼輸入框使用 type="password"，避免 browser prompt 明碼顯示。
     function askPassword(action) {
       return new Promise(resolve => {
         const dialog = $("passwordDialog");
         const password = $("actionPassword");
+
         $("passwordAction").textContent = action + "前，請輸入共用密碼。";
         password.value = "";
+
         const finish = () => {
           dialog.removeEventListener("close", finish);
           $("passwordForm").removeEventListener("submit", submit);
           $("passwordCancel").removeEventListener("click", cancel);
+
           const result = dialog.returnValue === "ok" ? password.value : null;
           password.value = "";
           resolve(result);
         };
-        const submit = e => { e.preventDefault(); dialog.close("ok"); };
+
+        const submit = e => {
+          e.preventDefault();
+          dialog.close("ok");
+        };
+
         const cancel = () => dialog.close("cancel");
+
         dialog.addEventListener("close", finish);
         $("passwordForm").addEventListener("submit", submit);
         $("passwordCancel").addEventListener("click", cancel);
+
         dialog.showModal();
         password.focus();
       });
     }
+
     async function requirePassword(action) {
       const password = await askPassword(action);
       if (password === null) return false;
+
       if (password !== ACTION_PASSWORD) {
         throw new Error("密碼錯誤，請重新輸入。");
       }
+
       return true;
     }
 
-    // 不必登入即可即時查看帳本。
-    // 注意：若 Firestore 直接允許 update/delete，前端密碼無法提供真正的資料庫權限保護。
     const q = query(entries, orderBy("createdAt", "desc"));
+
     onSnapshot(q, snapshot => {
-      records = snapshot.docs.map(item => ({ id: item.id, ...item.data() }));
+      records = snapshot.docs.map(item => ({
+        id: item.id,
+        ...item.data()
+      }));
+
       render();
       setStatus("listStatus");
     }, err => setStatus("listStatus", errorMessage(err), true));
 
     function render() {
-      const aPaid = records.filter(r => r.direction === "A_TO_B").reduce((s, r) => s + Number(r.amount || 0), 0);
-      const bPaid = records.filter(r => r.direction === "B_TO_A").reduce((s, r) => s + Number(r.amount || 0), 0);
+      const aPaid = records
+        .filter(r => r.direction === "A_TO_B")
+        .reduce((s, r) => s + Number(r.amount || 0), 0);
+
+      const bPaid = records
+        .filter(r => r.direction === "B_TO_A")
+        .reduce((s, r) => s + Number(r.amount || 0), 0);
+
       const net = Math.round((aPaid - bPaid) * 100) / 100;
+
       $("totalA").textContent = formatMoney(aPaid);
       $("totalB").textContent = formatMoney(bPaid);
-      $("balanceText").textContent = net > 0 ? `Yellow 還欠 Red ${formatMoney(net)}` : net < 0 ? `Red 還欠 Yellow ${formatMoney(-net)}` : "目前互不欠款 🎉";
+
+      $("balanceText").textContent =
+        net > 0
+          ? `曾毛毛 還欠 洪毛毛 ${formatMoney(net)}`
+          : net < 0
+            ? `洪毛毛 還欠 曾毛毛 ${formatMoney(-net)}`
+            : "目前互不欠款 🎉";
+
       $("countText").textContent = records.length + " 筆";
+
       const list = $("recordList");
       list.replaceChildren();
+
       if (records.length === 0) {
-        const p = document.createElement("p"); p.className = "empty"; p.textContent = "還沒有紀錄，新增第一筆吧！"; list.append(p); return;
+        const p = document.createElement("p");
+        p.className = "empty";
+        p.textContent = "還沒有紀錄，新增第一筆吧！";
+        list.append(p);
+        return;
       }
+
       for (const record of records) {
-        const item = document.createElement("article"); item.className = "record";
+        const item = document.createElement("article");
+        item.className = "record";
+
         const left = document.createElement("div");
         const tag = document.createElement("span");
+
         const aToB = record.direction === "A_TO_B";
+
         tag.className = "tag" + (aToB ? "" : " purple");
-        tag.textContent = aToB ? "Red 幫 Yellow 付" : "Yellow 幫 Red 付";
+        tag.textContent = aToB
+          ? "洪毛毛 幫 曾毛毛 付"
+          : "曾毛毛 幫 洪毛毛 付";
+
         const note = document.createElement("p");
-        note.textContent = (record.date || "未填日期") + (record.note ? " · " + record.note : "");
+        note.textContent =
+          (record.date || "未填日期") +
+          (record.note ? " · " + record.note : "");
+
         left.append(tag, note);
+
         const right = document.createElement("div");
-        const amount = document.createElement("div"); amount.className = "amount"; amount.textContent = formatMoney(record.amount || 0);
-        const actions = document.createElement("div"); actions.className = "actions";
-        const editBtn = document.createElement("button"); editBtn.type = "button"; editBtn.className = "button secondary small"; editBtn.textContent = "修改";
+
+        const amount = document.createElement("div");
+        amount.className = "amount";
+        amount.textContent = formatMoney(record.amount || 0);
+
+        const actions = document.createElement("div");
+        actions.className = "actions";
+
+        const editBtn = document.createElement("button");
+        editBtn.type = "button";
+        editBtn.className = "button secondary small";
+        editBtn.textContent = "修改";
         editBtn.addEventListener("click", () => startEdit(record.id));
-        const deleteBtn = document.createElement("button"); deleteBtn.type = "button"; deleteBtn.className = "button danger small"; deleteBtn.textContent = "刪除";
+
+        const deleteBtn = document.createElement("button");
+        deleteBtn.type = "button";
+        deleteBtn.className = "button danger small";
+        deleteBtn.textContent = "刪除";
         deleteBtn.addEventListener("click", () => removeRecord(record.id));
-        actions.append(editBtn, deleteBtn); right.append(amount, actions); item.append(left, right); list.append(item);
+
+        actions.append(editBtn, deleteBtn);
+        right.append(amount, actions);
+        item.append(left, right);
+        list.append(item);
       }
     }
 
     function startEdit(id) {
       const record = records.find(r => r.id === id);
       if (!record) return;
+
       editingId = id;
-      setDirection(record.direction === "B_TO_A" ? "B_TO_A" : "A_TO_B");
+
+      setDirection(
+        record.direction === "B_TO_A" ? "B_TO_A" : "A_TO_B"
+      );
+
       $("amount").value = record.amount;
       $("date").value = record.date || today();
       $("note").value = record.note || "";
+
       $("editorTitle").textContent = "修改紀錄";
       $("saveBtn").textContent = "儲存修改";
       $("cancelEditBtn").classList.remove("hidden");
+
       setStatus("formStatus", "修改內容後，按「儲存修改」會要求輸入密碼。");
-      $("editorCard").scrollIntoView({ behavior:"smooth", block:"start" });
+
+      $("editorCard").scrollIntoView({
+        behavior: "smooth",
+        block: "start"
+      });
     }
+
     function resetEditor() {
       editingId = null;
       $("recordForm").reset();
       $("date").value = today();
+
       setDirection("A_TO_B");
+
       $("editorTitle").textContent = "新增一筆紀錄";
       $("saveBtn").textContent = "儲存紀錄";
       $("cancelEditBtn").classList.add("hidden");
+
       setStatus("formStatus");
     }
+
     $("cancelEditBtn").addEventListener("click", resetEditor);
 
     $("recordForm").addEventListener("submit", async e => {
       e.preventDefault();
+
       if (busy) return;
+
       const amount = Math.round(Number($("amount").value) * 100) / 100;
-      if (!Number.isFinite(amount) || amount <= 0) return setStatus("formStatus", "請輸入大於 0 的正確金額。", true);
-      if (!$("date").value) return setStatus("formStatus", "請選擇日期。", true);
-      busy = true; $("saveBtn").disabled = true;
+
+      if (!Number.isFinite(amount) || amount <= 0) {
+        return setStatus("formStatus", "請輸入大於 0 的正確金額。", true);
+      }
+
+      if (!$("date").value) {
+        return setStatus("formStatus", "請選擇日期。", true);
+      }
+
+      busy = true;
+      $("saveBtn").disabled = true;
+
       try {
-        // 新增直接存；只有儲存既有紀錄的修改才要求密碼。
         if (editingId && !(await requirePassword("儲存修改"))) return;
-        const data = { direction, amount, date: $("date").value, note: $("note").value.trim(), updatedAt: serverTimestamp() };
-        if (editingId) await updateDoc(doc(db, "sharedLedgerEntries", editingId), data);
-        else await addDoc(entries, { ...data, createdAt: serverTimestamp() });
+
+        const data = {
+          direction,
+          amount,
+          date: $("date").value,
+          note: $("note").value.trim(),
+          updatedAt: serverTimestamp()
+        };
+
+        if (editingId) {
+          await updateDoc(
+            doc(db, "sharedLedgerEntries", editingId),
+            data
+          );
+        } else {
+          await addDoc(entries, {
+            ...data,
+            createdAt: serverTimestamp()
+          });
+        }
+
         resetEditor();
         setStatus("formStatus", "已成功儲存 ✅");
-      } catch (err) { setStatus("formStatus", errorMessage(err), true); }
-      finally {
-        busy = false; $("saveBtn").disabled = false;
+
+      } catch (err) {
+        setStatus("formStatus", errorMessage(err), true);
+
+      } finally {
+        busy = false;
+        $("saveBtn").disabled = false;
       }
     });
 
     async function removeRecord(id) {
       if (busy) return;
-      if (!confirm("確定要刪除這筆紀錄嗎？刪除後無法復原。")) return;
+
+      if (!confirm("確定要刪除這筆紀錄嗎？刪除後無法復原。")) {
+        return;
+      }
+
       busy = true;
+
       try {
         if (!(await requirePassword("刪除紀錄"))) return;
-        await deleteDoc(doc(db, "sharedLedgerEntries", id));
+
+        await deleteDoc(
+          doc(db, "sharedLedgerEntries", id)
+        );
+
         if (editingId === id) resetEditor();
+
         setStatus("listStatus", "已刪除紀錄 ✅");
-      } catch (err) { setStatus("listStatus", errorMessage(err), true); }
-      finally {
+
+      } catch (err) {
+        setStatus("listStatus", errorMessage(err), true);
+
+      } finally {
         busy = false;
       }
     }
